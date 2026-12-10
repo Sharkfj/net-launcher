@@ -2,7 +2,7 @@ name: Block World APK
 on:
   push:
     branches: [block-world]
-    paths: ['BlockWorld/BUILD_READY']
+    paths: ['BlockWorld/BUILD_READY', '.github/workflows/block-world.yml', 'BlockWorld/app/**']
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,14 +18,20 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
-      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Check Android SDK
+        run: |
+          echo "SDK: $ANDROID_HOME"
+          if [ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" ] || [ ! -d "$ANDROID_HOME/build-tools/35.0.0" ]; then
+            sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+          fi
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
       - run: bash tests/run-core-tests.sh
       - run: gradle --no-daemon :app:assembleDebug
       - run: cp app/build/outputs/apk/debug/app-debug.apk BlockWorld.apk
+      - name: Verify APK signature
+        run: "$ANDROID_HOME/build-tools/35.0.0/apksigner verify --verbose BlockWorld.apk"
       - uses: actions/upload-artifact@v4
         with:
           name: BlockWorld-APK
