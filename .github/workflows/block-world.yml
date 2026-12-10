@@ -36,7 +36,7 @@ jobs:
           "$BT/aapt2" compile --dir app/src/main/res -o .ci-build/resources.zip
           "$BT/aapt2" link -I "$ANDROID_JAR" --manifest .ci-build/AndroidManifest.xml --java .ci-build/gen --min-sdk-version 26 --target-sdk-version 35 --version-code 1 --version-name 0.1.0 --debug-mode -o .ci-build/unsigned.apk .ci-build/resources.zip
           find app/src/main/java .ci-build/gen -name '*.java' -print > .ci-build/sources.txt
-          javac -source 8 -target 8 -bootclasspath "$ANDROID_JAR" -encoding UTF-8 -d .ci-build/classes @.ci-build/sources.txt
+          javac --release 8 -classpath "$ANDROID_JAR" -encoding UTF-8 -d .ci-build/classes @.ci-build/sources.txt
           jar cf .ci-build/classes.jar -C .ci-build/classes .
           "$BT/d8" --min-api 26 --lib "$ANDROID_JAR" --output .ci-build/dex .ci-build/classes.jar
           zip -j .ci-build/unsigned.apk .ci-build/dex/classes*.dex
