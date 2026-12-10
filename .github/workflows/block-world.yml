@@ -24,14 +24,29 @@ jobs:
           if [ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" ] || [ ! -d "$ANDROID_HOME/build-tools/35.0.0" ]; then
             sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
           fi
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
       - run: bash tests/run-core-tests.sh
-      - run: gradle --no-daemon :app:assembleDebug
-      - run: cp app/build/outputs/apk/debug/app-debug.apk BlockWorld.apk
-      - name: Verify APK signature
-        run: "$ANDROID_HOME/build-tools/35.0.0/apksigner verify --verbose BlockWorld.apk"
+      - name: Build native Java Android APK without Gradle
+        shell: bash
+        run: |
+          set -euxo pipefail
+          BT="$ANDROID_HOME/build-tools/35.0.0"
+          ANDROID_JAR="$ANDROID_HOME/platforms/android-35/android.jar"
+          mkdir -p .ci-build/{gen,classes,dex}
+          sed 's/<manifest /<manifest package="com.blockworld" /' app/src/main/AndroidManifest.xml > .ci-build/AndroidManifest.xml
+          "$BT/aapt2" compile --dir app/src/main/res -o .ci-build/resources.zip
+          "$BT/aapt2" link -I "$ANDROID_JAR" --manifest .ci-build/AndroidManifest.xml --java .ci-build/gen --min-sdk-version 26 --target-sdk-version 35 --version-code 1 --version-name 0.1.0 --debug-mode -o .ci-build/unsigned.apk .ci-build/resources.zip
+          find app/src/main/java .ci-build/gen -name '*.java' -print > .ci-build/sources.txt
+          javac -source 8 -target 8 -bootclasspath "$ANDROID_JAR" -encoding UTF-8 -d .ci-build/classes @.ci-build/sources.txt
+          jar cf .ci-build/classes.jar -C .ci-build/classes .
+          "$BT/d8" --min-api 26 --lib "$ANDROID_JAR" --output .ci-build/dex .ci-build/classes.jar
+          zip -j .ci-build/unsigned.apk .ci-build/dex/classes*.dex
+          "$BT/zipalign" -f -p 4 .ci-build/unsigned.apk .ci-build/aligned.apk
+          keytool -genkeypair -keystore .ci-build/debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          "$BT/apksigner" sign --ks .ci-build/debug.keystore --ks-pass pass:android --key-pass pass:android --out BlockWorld.apk .ci-build/aligned.apk
+          "$BT/apksigner" verify --verbose BlockWorld.apk
+          "$BT/aapt" dump badging BlockWorld.apk
+          unzip -t BlockWorld.apk
+          sha256sum BlockWorld.apk
       - uses: actions/upload-artifact@v4
         with:
           name: BlockWorld-APK
