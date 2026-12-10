@@ -1,0 +1,22 @@
+package com.blockworld;
+import static com.blockworld.BlockRegistry.*;
+public final class WorldGenerator {
+    public static final int HEIGHT=64,SEA=23;
+    public enum Biome {PLAINS,FOREST,DENSE_FOREST,DESERT,SNOW,TAIGA,SWAMP,MOUNTAINS,COAST,OCEAN}
+    public final long seed;public WorldGenerator(long seed){this.seed=seed;}
+    public long hash(int x,int y,int z){long h=seed+x*341873128712L+y*132897987541L+z*42317861L;h=(h^(h>>>30))*0xbf58476d1ce4e5b9L;h=(h^(h>>>27))*0x94d049bb133111ebL;return h^(h>>>31);}
+    public double rand(int x,int y,int z){return (hash(x,y,z)>>>11)*0x1.0p-53;}
+    private double lerp(double a,double b,double t){t=t*t*(3-2*t);return a+(b-a)*t;}
+    public double noise(double x,double z,int salt){int a=(int)Math.floor(x),b=(int)Math.floor(z);return lerp(lerp(rand(a,salt,b),rand(a+1,salt,b),x-a),lerp(rand(a,salt,b+1),rand(a+1,salt,b+1),x-a),z-b);}
+    public double n3(double x,double y,double z){int a=(int)Math.floor(x),b=(int)Math.floor(y),c=(int)Math.floor(z);double t=x-a,u=y-b,v=z-c;return lerp(lerp(lerp(rand(a,b,c),rand(a+1,b,c),t),lerp(rand(a,b+1,c),rand(a+1,b+1,c),t),u),lerp(lerp(rand(a,b,c+1),rand(a+1,b,c+1),t),lerp(rand(a,b+1,c+1),rand(a+1,b+1,c+1),t),u),v);}
+    public Biome biome(int x,int z){double land=noise(x/100.,z/100.,11),temp=noise(x/140.,z/140.,29),wet=noise(x/80.,z/80.,43);if(land<.26)return Biome.OCEAN;if(land<.34)return Biome.COAST;if(land>.76)return Biome.MOUNTAINS;if(temp>.67&&wet<.52)return Biome.DESERT;if(temp<.25)return Biome.SNOW;if(temp<.39)return Biome.TAIGA;if(wet>.77)return Biome.SWAMP;if(wet>.63)return Biome.DENSE_FOREST;if(wet>.42)return Biome.FOREST;return Biome.PLAINS;}
+    public int surface(int x,int z){double land=noise(x/100.,z/100.,11),detail=noise(x/22.,z/22.,71),river=Math.abs(noise(x/66.,z/66.,95)-.5);int h=(int)(SEA+(land-.34)*31+(detail-.5)*8);Biome b=biome(x,z);if(b==Biome.MOUNTAINS)h+=(int)((land-.76)*45+detail*8);if(b==Biome.SWAMP)h=Math.min(h,SEA+2);if(land>.36&&river<.025)h=Math.min(h,SEA-2);return Math.max(5,Math.min(HEIGHT-10,h));}
+    public int top(Biome b){switch(b){case OCEAN:case COAST:case DESERT:return SAND;case SNOW:return SNOW;case MOUNTAINS:return STONE;case SWAMP:return CLAY;default:return GRASS;}}
+    public byte[] generate(int cx,int cz){byte[] a=new byte[16*16*HEIGHT];int ox=cx*16,oz=cz*16;for(int z=0;z<16;z++)for(int x=0;x<16;x++){int wx=ox+x,wz=oz+z,h=surface(wx,wz);Biome b=biome(wx,wz);for(int y=0;y<HEIGHT;y++){int id=AIR;if(y==0)id=STONE;else if(y==h)id=top(b);else if(y<h){if(y>=h-3)id=top(b)==SAND?SAND:top(b)==CLAY?CLAY:DIRT;else {double q=rand(wx,y,wz);id=q<.012?COAL:q<.022?COPPER:q<.031?IRON:q<.035&&y<18?GOLD:q<.038&&y<16?LAPIS:q<.041&&y<9?DIAMOND:q<.043&&y<7?CRYSTAL:q>.985?GRAVEL:STONE;if(y>1&&n3(wx/11.,y/8.,wz/11.)>.72&&n3(wx/24.,y/15.,wz/24.)>.35)id=y<4?LAVA:AIR;}}else if(y<=SEA)id=b==Biome.SNOW&&y==SEA?ICE:WATER;a[index(x,y,z)]=(byte)id;}}
+        // Evaluate vegetation anchors outside the chunk, so canopies cross borders deterministically.
+        for(int wz=oz-3;wz<oz+19;wz++)for(int wx=ox-3;wx<ox+19;wx++){int h=surface(wx,wz);if(h<=SEA)continue;Biome b=biome(wx,wz);double p=rand(wx,87,wz),chance=b==Biome.DENSE_FOREST?.115:b==Biome.FOREST?.055:b==Biome.TAIGA?.075:b==Biome.SWAMP?.035:b==Biome.PLAINS?.008:0;if(b==Biome.DESERT&&p<.017){for(int y=1;y<=3;y++)put(a,wx-ox,h+y,wz-oz,CACTUS,false);}if(p>=chance)continue;int log=b==Biome.TAIGA?SPRUCE:rand(wx,88,wz)<.28?BIRCH:OAK,leaf=b==Biome.TAIGA?TAIGA_LEAF:b==Biome.SWAMP?SWAMP_LEAF:LEAF, tall=4+(int)(rand(wx,89,wz)*3);for(int y=1;y<=tall;y++)put(a,wx-ox,h+y,wz-oz,log,false);for(int dy=-2;dy<=1;dy++)for(int dz=-2;dz<=2;dz++)for(int dx=-2;dx<=2;dx++)if(Math.abs(dx)+Math.abs(dz)<= (dy==1?1:3))put(a,wx-ox+dx,h+tall+dy,wz-oz+dz,leaf,true);}
+        // Small ruined stone pillars on a coarse world grid.
+        for(int gz=Math.floorDiv(oz-3,32);gz<=Math.floorDiv(oz+18,32);gz++)for(int gx=Math.floorDiv(ox-3,32);gx<=Math.floorDiv(ox+18,32);gx++){if(rand(gx,133,gz)>.16)continue;int wx=gx*32+8,wz=gz*32+8,h=surface(wx,wz);if(h<=SEA)continue;for(int dx=-2;dx<=2;dx++)for(int dz=-2;dz<=2;dz++)if(Math.abs(dx)==2||Math.abs(dz)==2){put(a,wx-ox+dx,h+1,wz-oz+dz,STONE_BRICK,false);if(rand(wx+dx,134,wz+dz)<.5)put(a,wx-ox+dx,h+2,wz-oz+dz,STONE_BRICK,false);}}
+        return a;}
+    static int index(int x,int y,int z){return (y*16+z)*16+x;}private void put(byte[] a,int x,int y,int z,int id,boolean onlyAir){if(x<0||x>=16||z<0||z>=16||y<0||y>=HEIGHT)return;int i=index(x,y,z);if(!onlyAir||a[i]==AIR)a[i]=(byte)id;}
+}

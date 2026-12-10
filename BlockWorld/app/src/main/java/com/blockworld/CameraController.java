@@ -1,0 +1,2 @@
+package com.blockworld;
+public final class CameraController {public float yaw,pitch;public void look(float dx,float dy,float sensitivity){yaw=(yaw+dx*sensitivity)%360;pitch=Math.max(-89,Math.min(89,pitch-dy*sensitivity));}public float[] direction(){double a=Math.toRadians(yaw),b=Math.toRadians(pitch);return new float[]{(float)(Math.sin(a)*Math.cos(b)),(float)Math.sin(b),(float)(-Math.cos(a)*Math.cos(b))};}}
