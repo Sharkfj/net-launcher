@@ -25,6 +25,10 @@ Close Minecraft, then open **Packs → Import pack**. Choose a detected pack or 
 
 This imports unpacked instances. Custom Java arguments and launcher accounts stay with the original launcher. Linked files or folders must be replaced with regular copies before import.
 
+## Checks before launch
+
+For a cached installation, the launcher checks Java, version metadata and the game and library files used on your platform. If a required file is missing or empty, it tries to repair the installation before launching. Repair may require a connection. This quick check does not verify every file's contents.
+
 ## Build a pack, make it yours
 
 | Personal packs | Player profiles |

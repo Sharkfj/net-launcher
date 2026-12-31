@@ -135,6 +135,11 @@ EN = {
     "Сохранить": "Save",
     "Скопировать": "Copy",
     "Сохраняю копии миров": "Backing up worlds",
+    "Восстанавливаю файл игры «{name}»": "Restoring game file “{name}”",
+    "Не удалось подготовить файл игры «{name}». Проверь подключение и повтори запуск.":
+        "Could not prepare game file “{name}”. Check your connection and try launching again.",
+    "Не удалось прочитать данные Minecraft {version}. Проверь файл версии и подключение к интернету.":
+        "Could not read Minecraft {version} data. Check the version file and your internet connection.",
     "Проверяю файлы сборки": "Checking the pack files",
     "Возвращаю файлы сборки": "Restoring the pack files",
     "Часть файлов сборки пропала или изменилась. Подключись к интернету, и лаунчер вернёт их.":

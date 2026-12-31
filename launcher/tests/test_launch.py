@@ -1,4 +1,5 @@
 import hashlib
+import json
 import time
 from pathlib import Path
 
@@ -113,26 +114,39 @@ def test_crash_info(tmp_path):
     assert crash_info(gd, time.time() + 10) is None
 
 
+def _version(root, version, **fields):
+    folder = root / "versions" / version
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"{version}.json").write_text(json.dumps({"id": version, "libraries": [], **fields}))
+    (folder / f"{version}.jar").write_bytes(b"client")
+    return folder
+
+
 def test_installer_order_and_fast_path(tmp_path, monkeypatch):
     from netlauncher.paths import layout
     lay = layout(tmp_path / "root")
     calls = []
     java = lay.minecraft / "runtime" / "java-runtime-delta" / "bin" / "java"
-    monkeypatch.setattr(gameinstall.mll_install, "install_minecraft_version",
-                        lambda v, d, callback=None: calls.append(("vanilla", v)))
+
+    def vanilla(v, d, callback=None):
+        calls.append(("vanilla", v))
+        _version(Path(d), v)
+
+    monkeypatch.setattr(gameinstall.mll_install, "install_minecraft_version", vanilla)
     monkeypatch.setattr(gameinstall.mll_runtime, "get_version_runtime_information",
                         lambda v, d: {"name": "java-runtime-delta", "javaMajorVersion": 21})
 
     def install_jvm(name, d, callback=None):
         calls.append(("jvm", name))
         java.parent.mkdir(parents=True, exist_ok=True)
-        java.write_text("")
+        java.write_bytes(b"java")
     monkeypatch.setattr(gameinstall.mll_runtime, "install_jvm_runtime", install_jvm)
     monkeypatch.setattr(gameinstall.mll_runtime, "get_executable_path", lambda name, d: str(java))
 
     class Loader:
         def install(self, mc, d, *, loader_version=None, callback=None, java=None):
             calls.append(("loader", mc, loader_version, java))
+            _version(Path(d), f"neoforge-{loader_version}", inheritsFrom=mc)
             return f"neoforge-{loader_version}"
     monkeypatch.setattr(gameinstall.mll_mod_loader, "get_mod_loader", lambda name: Loader())
     inst = GameInstaller(lay, FakeHttp())
@@ -141,6 +155,78 @@ def test_installer_order_and_fast_path(tmp_path, monkeypatch):
     assert calls == [("vanilla", "1.21.1"), ("jvm", "java-runtime-delta"), ("loader", "1.21.1", "21.1.267", str(java))]
     calls.clear()
     assert inst.ensure("1.21.1", "neoforge", "21.1.267", lambda *a: None) == g and calls == []
+
+
+@pytest.mark.parametrize("broken", ["library", "java", "client", "metadata", "marker", "entry"])
+def test_missing_game_files_trigger_repair(home, monkeypatch, broken):
+    root = home.minecraft
+    marker = root / gameinstall.MARKER
+    java = root / "runtime/java"
+    lib = root / "libraries/org/example/demo/1/demo-1.jar"
+    world = home.instances / "island/saves/level.dat"
+    world.parent.mkdir(parents=True)
+    world.write_bytes(b"original")
+    calls = []
+
+    def install(v, d, callback):
+        calls.append(v)
+        _version(root, v, libraries=[{"name": "org.example:demo:1"}])
+        lib.parent.mkdir(parents=True, exist_ok=True)
+        lib.write_bytes(b"demo")
+        java.parent.mkdir(exist_ok=True)
+        java.write_bytes(b"java")
+
+    monkeypatch.setattr(gameinstall.mll_install, "install_minecraft_version", install)
+    monkeypatch.setattr(gameinstall.mll_runtime, "get_version_runtime_information", lambda *a: None)
+    monkeypatch.setattr(gameinstall.mll_runtime, "install_jvm_runtime", lambda *a, **kw: None)
+    monkeypatch.setattr(gameinstall.mll_runtime, "get_executable_path", lambda *a: str(java))
+    inst = GameInstaller(home, FakeHttp(offline=True))
+
+    def ensure():
+        return inst.ensure("1.21.1", "vanilla", "", lambda *a: None)
+
+    ready = ensure()
+    assert ensure() == ready and calls == ["1.21.1"]
+    folder = root / "versions/1.21.1"
+    if broken == "marker":
+        marker.write_text("[]")
+    elif broken == "entry":
+        marker.write_text('{"1.21.1|vanilla|":{"java":null}}')
+    elif broken == "client":
+        (folder / "1.21.1.jar").write_bytes(b"")
+    else:
+        {"library": lib, "java": java, "metadata": folder / "1.21.1.json"}[broken].unlink()
+    assert ensure() == ensure() == ready
+    assert calls == ["1.21.1", "1.21.1"]
+    assert world.read_bytes() == b"original"
+
+
+def test_loader_uses_parent_jar_and_platform_rules(home):
+    root = home.minecraft
+    java = root / "java"
+    java.write_bytes(b"java")
+    game = InstalledGame("fabric-demo", java)
+    base = _version(root, "1.21.1", libraries=[
+        {"name": "org.example:skip:1", "rules": [{"action": "disallow"}]}])
+    loader = _version(root, game.version_id, inheritsFrom="1.21.1", jar="1.21.1")
+    (loader / "fabric-demo.jar").unlink()
+    assert gameinstall._missing_file(root, game, "1.21.1") is None
+    (base / "1.21.1.jar").unlink()
+    assert gameinstall._missing_file(root, game, "1.21.1") == "1.21.1.jar"
+    (base / "1.21.1.json").unlink()
+    assert gameinstall._missing_file(root, game, "1.21.1") == "1.21.1.json"
+
+
+def test_unfinished_install_is_not_marked_ready(home, monkeypatch):
+    java = home.minecraft / "java"
+    java.write_bytes(b"java")
+    monkeypatch.setattr(gameinstall.mll_install, "install_minecraft_version", lambda *a, **kw: None)
+    monkeypatch.setattr(gameinstall.mll_runtime, "get_version_runtime_information", lambda *a: None)
+    monkeypatch.setattr(gameinstall.mll_runtime, "install_jvm_runtime", lambda *a, **kw: None)
+    monkeypatch.setattr(gameinstall.mll_runtime, "get_executable_path", lambda *a: str(java))
+    with pytest.raises(RuntimeError, match="1.21.1.json"):
+        GameInstaller(home, FakeHttp()).ensure("1.21.1", "vanilla", "", lambda *a: None)
+    assert not (home.minecraft / gameinstall.MARKER).exists()
 
 
 def test_authlib_sha256_and_cache(tmp_path):
