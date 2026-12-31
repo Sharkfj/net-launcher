@@ -19,6 +19,12 @@
 
 The official **.NET** pack runs on Minecraft 1.21.1 with NeoForge. Its cyberpunk world brings together Create machinery, trains, airships and Chromeware implants.
 
+## Import from Prism Launcher or PineconeMC
+
+Close Minecraft, then open **Packs → Import pack**. Choose a detected pack or browse to its folder containing `mmc-pack.json` and `minecraft` or `.minecraft`. Check the game and loader versions, choose a name and turn off **Copy worlds** if you only want the game files and settings. Click **Import**. The original stays in place. The copy appears after the launcher finishes preparing the game.
+
+This imports unpacked instances. Custom Java arguments and launcher accounts stay with the original launcher. Linked files or folders must be replaced with regular copies before import.
+
 ## Build a pack, make it yours
 
 | Personal packs | Player profiles |

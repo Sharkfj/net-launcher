@@ -59,6 +59,9 @@ class PacksPage(QWidget):
         top = hbox(None, (0, 0, 0, 0), 10)
         top.addWidget(label(t('Сборки'), 22, 600, display=True))
         top.addStretch(1)
+        self.import_btn = GhostButton(t("Перенести сборку"))
+        self.import_btn.clicked.connect(self._import_pack)
+        top.addWidget(self.import_btn)
         self.new_btn = GhostButton(t('Новая сборка'))
         self.new_btn.clicked.connect(self._new_pack)
         top.addWidget(self.new_btn)
@@ -89,6 +92,7 @@ class PacksPage(QWidget):
         cat = getattr(self.ctx, "catalog", None)
         packs = localpacks.list_installed(self.ctx.lay)
         self.empty.setVisible(not packs)
+        self.import_btn.setEnabled(not self.copying)
 
         def is_official(lp):
             return lp.official or (cat is not None and cat.get(lp.id) is not None)
@@ -129,6 +133,10 @@ class PacksPage(QWidget):
         self._select(pack_id)
         if self.window is not None and hasattr(self.window, "open_pack"):
             self.window.open_pack(pack_id)
+
+    def _import_pack(self) -> None:
+        if self.window is not None and not self.copying:
+            self.window.page("home").import_instance()
 
     def _new_pack(self) -> None:
         if self.window is None:

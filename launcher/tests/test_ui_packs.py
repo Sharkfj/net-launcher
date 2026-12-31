@@ -244,3 +244,35 @@ def test_worlds_view_buttons(win, monkeypatch):
     monkeypatch.setattr(w.page("home"), "play", lambda world=None, server=None: played.append(world))
     view.rows[0].play_btn.click()
     assert played == ["Остров"]
+
+
+def test_import_with_installed_packs(win, tmp_path, monkeypatch):
+    w, ctx = win
+    src = tmp_path / "ElyPrismLauncher/instances/Island"
+    (src / "minecraft/mods").mkdir(parents=True)
+    (src / "minecraft/mods/item.jar").write_bytes(b"abc")
+    (src / "minecraft/saves").mkdir()
+    (src / "mmc-pack.json").write_text('{"components":[{"uid":"net.minecraft","version":"1.21.1"}]}')
+    monkeypatch.setattr("netlauncher.ui.pages.home.find_instances", lambda: [src])
+    monkeypatch.setattr(ctx.installer, "ensure", lambda *a: None)
+    w.open_page("packs")
+    page = w.page("packs")
+    from netlauncher.ui.pages.import_pack import ImportDialog
+    monkeypatch.setattr(ImportDialog, "exec", lambda self: 0)
+    page.import_btn.click()
+    assert w.current_page() == "packs" and ctx.settings.selected_pack == "mine"
+
+    def review(dialog):
+        assert "PineconeMC" in dialog.source.currentText()
+        dialog.name.setText("Mine")
+        dialog.worlds.setChecked(False)
+        return 1
+
+    monkeypatch.setattr(ImportDialog, "exec", review)
+    page.import_btn.click()
+    pump(until=lambda: ctx.settings.selected_pack == "mine-2")
+    assert w.current_page() == "home" and w.page("home").mode() == "pack"
+    assert ctx.settings.selected_pack == "mine-2"
+    assert (ctx.lay.instances / "mine-2/mods/item.jar").read_bytes() == b"abc"
+    assert not (ctx.lay.instances / "mine-2/saves").exists()
+    assert localpacks.get(ctx.lay, "mine").name == "Выживание"

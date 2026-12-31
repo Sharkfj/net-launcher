@@ -360,14 +360,37 @@ EN = {
     "Язык": "Language",
     # empty home, install, import
     "Сборок пока нет": "No packs yet",
-    "Поставь сборку из списка, перенеси свою из PineconeMC или создай новую.":
-        "Install a pack from the list, bring yours over from PineconeMC or create a new one.",
+    "Сюда можно перенести сборки из Prism Launcher и PineconeMC.":
+        "You can import packs from Prism Launcher and PineconeMC.",
     "Создать свою сборку": "Create your own pack",
     "Перенести «{name}»": "Import “{name}”",
-    "Скопирую моды, настройки и миры. В PineconeMC всё останется как было.":
-        "Mods, settings and worlds get copied. PineconeMC stays as it is.",
-    "Список сборок не загрузился, а в PineconeMC сборок не нашлось. Проверь интернет.":
-        "The pack list did not load and PineconeMC has no packs. Check your internet.",
+    "Моды и настройки скопируются. Миры можно оставить в исходной папке.":
+        "Mods and settings will be copied. Copying worlds is optional.",
+    "Можно выбрать папку сборки вручную или создать новую.": "Choose a pack folder or create a new pack.",
+    "Перенос сборки": "Import a pack",
+    "Перенести сборку": "Import pack",
+    "Перенести": "Import",
+    "Выбери сборку Prism Launcher или PineconeMC. Исходная папка останется без изменений.":
+        "Choose a Prism Launcher or PineconeMC pack. The original folder will stay untouched.",
+    "Исходная сборка": "Source pack",
+    "Сборки не найдены": "No packs found",
+    "Выбрать папку": "Browse",
+    "Перед переносом закрой игру. Моды, настройки и скриншоты будут скопированы.":
+        "Close the game before importing. Mods, settings and screenshots will be copied.",
+    "Выбери папку сборки с файлом mmc-pack.json": "Choose the pack folder containing mmc-pack.json",
+    "Укажи папку сборки с файлом mmc-pack.json.": "Choose the pack folder containing mmc-pack.json.",
+    "Папка игры является ссылкой. Выбери сборку с обычной папкой игры.":
+        "The game folder is a link. Choose a pack with a regular game folder.",
+    "В сборке нет папки minecraft или .minecraft. Запусти её один раз в исходном лаунчере.":
+        "No minecraft or .minecraft folder found. Run the pack once in its original launcher.",
+    "Выбери папку сборки с файлом mmc-pack.json. Проверь, что файл читается.":
+        "Choose a pack folder containing a readable mmc-pack.json file.",
+    "Проверь версии Minecraft и загрузчика в mmc-pack.json.":
+        "Check the Minecraft and loader versions in mmc-pack.json.",
+    "В сборке есть ссылка «{name}». Замени её копией файла или папки.":
+        "The pack contains a link named “{name}”. Replace it with a copy of the file or folder.",
+    "Выбери исходную сборку за пределами папки установки.":
+        "Choose a source pack outside the installation folder.",
     "Готовлю": "Preparing",
     "Установка {name}": "Installing {name}",
     "Скачиваю описание сборки": "Downloading the pack description",

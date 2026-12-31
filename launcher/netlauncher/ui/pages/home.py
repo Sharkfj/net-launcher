@@ -15,13 +15,13 @@ from PySide6.QtWidgets import (QFileDialog, QInputDialog, QLabel, QLineEdit, QPu
 from netlauncher import localpacks, skin
 from netlauncher.auth_ely import (Account, AuthUnavailable, BadCredentials, NeedLogin, TwoFactorRequired,
                                   ensure_valid, offline_account, valid_nick)
-from netlauncher.author import new_pack_id
 from netlauncher.catalog import Catalog, PackEntry, is_newer
 from functools import partial
 from netlauncher.catalog import resolve
 
 resolve_catalog = partial(resolve, report_offline=True)
-from netlauncher.importer import find_instances, import_instance, read_versions
+from netlauncher.importer import find_instances, install_copy, source_name
+from netlauncher.ui.pages.import_pack import ImportDialog
 from netlauncher import coop
 from netlauncher.launch import GameProcess, LaunchSpec, LogProgress, Stage, apply_fullscreen, build_command, crash_info, shareable_crash_details
 from netlauncher.localpacks import LocalPack
@@ -285,12 +285,18 @@ class EmptyPanel(QWidget):
         super().__init__(parent)
         lay = vbox(self, (8, 0, 8, 0), 10)
         lay.addWidget(label(t('Сборок пока нет'), 30, 650, display=True))
-        lay.addWidget(label(t('Поставь сборку из списка, перенеси свою из PineconeMC или создай новую.'), 11,
+        lay.addWidget(label(t('Сюда можно перенести сборки из Prism Launcher и PineconeMC.'), 11,
                             role="muted"))
         lay.addSpacing(6)
         self.create_btn = GhostButton(t('Создать свою сборку'))
         self.create_btn.clicked.connect(self.create.emit)
-        lay.addWidget(self.create_btn, 0, Qt.AlignmentFlag.AlignLeft)
+        actions = hbox()
+        actions.addWidget(self.create_btn)
+        self.import_btn = GhostButton(t("Перенести сборку"))
+        self.import_btn.clicked.connect(lambda: self.import_from.emit(None))
+        actions.addWidget(self.import_btn)
+        actions.addStretch(1)
+        lay.addLayout(actions)
         lay.addSpacing(8)
         self.list = vbox(None, (0, 0, 0, 0), 10)
         lay.addLayout(self.list)
@@ -324,17 +330,17 @@ class EmptyPanel(QWidget):
             b.clicked.connect(lambda _=False, e=e: self.install_entry.emit(e))
             self.catalog_buttons.append(b)
             self._rows.append(self._row(e.name, e.description or f"Minecraft {e.mc_version}", b))
-        for inst in instances:
+        for inst in instances[:3]:
             b = GhostButton(t('Перенести «{name}»', name=inst.name))
             b.clicked.connect(lambda _=False, i=inst: self.import_from.emit(i))
             self.import_buttons.append(b)
-            self._rows.append(self._row(f"PineconeMC: {inst.name}",
-                                        t('Скопирую моды, настройки и миры. В PineconeMC всё останется как было.'), b))
+            self._rows.append(self._row(source_name(inst),
+                                        t('Моды и настройки скопируются. Миры можно оставить в исходной папке.'), b))
         for w in self._rows:
             self.list.addWidget(w)
         anim.stagger(self._rows)
         self.note.setText("" if self._rows else
-                          t('Список сборок не загрузился, а в PineconeMC сборок не нашлось. Проверь интернет.'))
+                          t('Можно выбрать папку сборки вручную или создать новую.'))
 
 
 # ---------------------------------------------------------------- long operations
@@ -1156,28 +1162,35 @@ class HomePage(QWidget):
         if entry:
             self.install_entry(entry)
 
-    def import_instance(self, inst: Path) -> None:
-        default = ".NET" if inst.name[:1].isdigit() else inst.name
-        name, ok = QInputDialog.getText(self, t('Название сборки'), t('Как назвать сборку в лаунчере?'), text=default)
-        if not ok or not name.strip():
+    def import_instance(self, inst: Path | None = None) -> None:
+        if self.proc is not None or self.mode() in ("install", "manual") or not self.panel.play_btn.isEnabled():
+            if self.window:
+                self.window.toast(t("Сначала заверши текущую установку или закрой Minecraft."), "error")
             return
-        self.busy.start(t('Перенос {x1}', x1=name.strip()))
+        dialog = ImportDialog(find_instances(), inst, self.window or self)
+        try:
+            if not dialog.exec():
+                return
+            source = dialog.source.currentData()
+            name = dialog.name.text().strip()
+            worlds = dialog.worlds.isEnabled() and dialog.worlds.isChecked()
+        finally:
+            dialog.deleteLater()
+        if self.window:
+            self.window.open_page("home")
+        self.busy.start(t("Перенос {x1}", x1=name))
         self._set_mode("install")
-        jobs.run(self._import_job, inst, name.strip(), on_done=lambda r: self.refresh(),
-                 on_error=self._install_failed, on_progress=self.busy.progress)
+        reserved = {entry.id for entry in self.catalog.packs} if self.catalog else set()
 
-    def _import_job(self, inst: Path, name: str, progress):
-        lay = self.ctx.lay
-        mc, loader, lv = read_versions(inst)
-        existing = {p.id for p in localpacks.list_installed(lay)}
-        pid = new_pack_id(name, existing)
-        gd = localpacks.game_dir(lay, pid)
-        import_instance(inst, gd, lambda item, cur, mx: progress(t('Копирую {item}', item=item), cur, mx))
-        localpacks.save(lay, LocalPack(pid, name, "0.0", mc, loader, lv))
-        self.ctx.installer.ensure(mc, loader, lv, lambda s, c, m: progress(f"Minecraft: {s}", c, m))
-        self.ctx.settings.selected_pack = pid
-        self.ctx.save()
-        return pid
+        def job(progress):
+            return install_copy(self.ctx.lay, source, name, worlds, self.ctx.installer, progress, reserved=reserved)
+
+        def done(pack):
+            self.ctx.settings.selected_pack = pack.id
+            self.ctx.save()
+            self.refresh()
+
+        jobs.run(job, on_done=done, on_error=self._install_failed, on_progress=self.busy.progress)
 
     # ---------- own packs ----------
     def open_creator(self) -> None:

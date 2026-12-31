@@ -42,7 +42,11 @@ def game_dir(lay: Layout, pack_id: str) -> Path:
 
 
 def save(lay: Layout, lp: LocalPack) -> None:
-    p = game_dir(lay, lp.id) / PACK_FILE
+    write_metadata(game_dir(lay, lp.id), lp)
+
+
+def write_metadata(folder: Path, lp: LocalPack) -> None:
+    p = folder / PACK_FILE
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(asdict(lp), ensure_ascii=False, indent=1), encoding="utf-8")
 
@@ -167,8 +171,6 @@ def test_copy(lay: Layout, source: LocalPack, name: str, include_worlds: bool = 
 
         taken = set(reserved) | {entry.name for entry in lay.instances.iterdir()}
         pack = replace(source, id=new_pack_id(name, taken), name=name, official=False, server="")
-        meta = stage / PACK_FILE
-        meta.parent.mkdir()
-        meta.write_text(json.dumps(asdict(pack), ensure_ascii=False, indent=1), encoding="utf-8")
+        write_metadata(stage, pack)
         stage.rename(game_dir(lay, pack.id))
     return pack
