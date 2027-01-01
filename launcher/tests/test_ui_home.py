@@ -89,6 +89,8 @@ def make(qapp, home, monkeypatch):
     anim.set_enabled(False)
     monkeypatch.setattr("netlauncher.ui.pages.home.resolve_catalog", lambda http: None)
 
+    windows = []
+
     def build(http=None, account=True, pack=True, catalog=None):
         http = http or FakeHttp({f"{AUTH}/validate": None})
         ctx = make_context(home, http)
@@ -100,10 +102,13 @@ def make(qapp, home, monkeypatch):
         if catalog is not None:
             monkeypatch.setattr("netlauncher.ui.pages.home.resolve_catalog", lambda h: catalog)
         w = MainWindow(ctx, page_factory=FACTORY)
+        windows.append(w)
         w.show()
         pump(30)
         return w, w.page("home"), ctx
     yield build
+    for w in windows:
+        w.close()
     anim.set_enabled(True)
 
 

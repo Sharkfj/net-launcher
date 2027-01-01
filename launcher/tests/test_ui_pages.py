@@ -75,6 +75,7 @@ def env(qapp, home, monkeypatch):
     w.show()
     pump(30)
     yield w, ctx, gd, confirms
+    w.close()
     anim.set_enabled(True)
 
 

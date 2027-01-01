@@ -172,6 +172,9 @@ def test_smooth_bar_eases_to_value(qapp):
 
 
 def test_nav_indicator_follows_active(win):
+    win.ctx.settings.modern_ui = False
+    win.apply_design_mode()
+    pump(50)
     win.open_page("friends")
     pump(450)
     ind = win.rail.indicator.geometry()
