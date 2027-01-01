@@ -1,3 +1,11 @@
+# .NET Launcher 0.4.0 (testing)
+
+- Switch between Modern and Classic under **Settings → Appearance**. Change the liquid tab highlighting independently. These preferences are saved locally.
+- Resume the latest world from Home, jump between three packs and set a memory limit per pack. Choose **Use global setting** to reset a limit. Recent sessions and elapsed minutes are tracked locally starting with this build.
+- In the modern library, switch between illustrated tiles and a compact list. Filter by name, version, loader or favorites.
+- Import Prism Launcher and PineconeMC instances into an existing library. Preview versions and decide whether to copy worlds. Incomplete copies stay out of the library.
+- Check Java and the launch classpath before reusing a cached game. Retry setup if required files are missing or empty.
+
 # .NET Launcher 0.3.5
 
 - Open the mod catalog directly from a compatible pack on the home screen or in the pack list. Install mods and their dependencies from search results in one click.

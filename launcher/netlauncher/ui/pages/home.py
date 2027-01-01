@@ -29,6 +29,7 @@ from netlauncher.net import HashMismatch, HttpError, Offline
 from netlauncher.pack import MrPack, add_manual, apply_update, load_state, plan_update
 from netlauncher.settings import recommended_ram_mb
 from netlauncher.ui import anim, jobs
+from netlauncher.ui.covers import RecentCard, palette
 from netlauncher.ui.pages import common
 from netlauncher.ui.pages.common import hbox, label, plural, vbox
 from netlauncher.ui.skinview import default_skin, face
@@ -607,12 +608,13 @@ class PackSwitch(QPushButton):
         self.setFlat(True)
         self.setStyleSheet("QPushButton { color: #c3cee3; border: none; padding: 4px 0; text-align: left; }"
                            "QPushButton:hover { color: #e8eefb; }")
+        self.default_style = self.styleSheet()
         self.packs: list[LocalPack] = []
         self.clicked.connect(self._open)
 
     def set_packs(self, packs: list[LocalPack], active: LocalPack) -> None:
         self.packs = packs
-        self.setText(f"{active.name}  ▾" if len(packs) > 1 else active.name)
+        self.setText(f"{active.name}  ↓" if len(packs) > 1 else active.name)
         self.setEnabled(len(packs) > 1)
 
     def _open(self) -> None:
@@ -632,7 +634,24 @@ def title_font(text: str) -> QFont:
 class PackPanel(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
-        root = hbox(self, (16, 0, 24, 0), 24)
+        outer = vbox(self, (16, 0, 24, 0), 0)
+        root = hbox(spacing=24)
+        outer.addLayout(root, 1)
+        self.recent = QWidget()
+        self.recent.setMaximumHeight(205)
+        self.recent.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
+        recent = vbox(self.recent, spacing=12)
+        header = hbox()
+        self.recent_title = label(t("Быстрый доступ"), 14, 640)
+        header.addWidget(self.recent_title)
+        header.addStretch()
+        self.all_btn = GhostButton(t("Все сборки"))
+        header.addWidget(self.all_btn)
+        recent.addLayout(header)
+        self.cards = hbox(spacing=14)
+        recent.addLayout(self.cards, 1)
+        outer.addWidget(self.recent, 0)
+        self.recent.hide()
         left = vbox(None, (0, 0, 0, 0), 0)
         left.addStretch(1)
         top_row = hbox(None, (0, 0, 0, 0), 12)
@@ -648,6 +667,7 @@ class PackPanel(QWidget):
         left.addSpacing(6)
         self.title = QLabel("")
         self.title.setFont(title_font(""))
+        self.title.setTextFormat(Qt.TextFormat.PlainText)
         self.title.setWordWrap(True)
         self.title.setMaximumWidth(620)
         left.addWidget(self.title)
@@ -661,13 +681,20 @@ class PackPanel(QWidget):
         left.addSpacing(22)
         buttons = hbox(None, (0, 0, 0, 0), 10)
         self.play_btn = AccentButton(t('Играть'), icon="play", big=True)
-        self.continue_btn = GhostButton("")
+        self.continue_btn = AccentButton("", icon="play", big=True)
+        self.continue_btn.secondary = True
+        self.actions = buttons
+        self.ram_btn = GhostButton("")
+        self.ram_btn.setToolTip(t("Память этой сборки"))
+        self.ram_btn.setMinimumHeight(56)
+        self.ram_btn.hide()
         self.server_btn = GhostButton(t('Играть на сервере'))
         for b in (self.continue_btn, self.server_btn):
             b.setMinimumHeight(56)
         buttons.addWidget(self.play_btn)
         buttons.addWidget(self.continue_btn)
         buttons.addWidget(self.server_btn)
+        buttons.addWidget(self.ram_btn)
         buttons.addStretch(1)
         left.addLayout(buttons)
         left.addSpacing(16)
@@ -725,6 +752,9 @@ class PackPanel(QWidget):
         self.news_box.hide()
         left.addWidget(self.news_box)
         left.addSpacing(30)
+        self.spacer = left
+        self.bottom_space = left.itemAt(left.count()-1).spacerItem()
+        self.spacer.addStretch(0)
         root.addLayout(left, 3)
 
         right = vbox(None, (0, 0, 0, 30), 8)
@@ -752,9 +782,37 @@ class PackPanel(QWidget):
         right.addWidget(self.skin_bar, 0, Qt.AlignmentFlag.AlignRight)
         root.addLayout(right, 2)
 
-    def set_title(self, text: str) -> None:
-        self.title.setFont(title_font(text))
-        self.title.setText(text)
+    def set_title(self, text: str, modern=False) -> None:
+        f = title_font(text)
+        if modern:
+            f.setPixelSize(76 if len(text) <= 16 else 52 if len(text) <= 26 else 38)
+        self.title.setFont(f)
+        shown = self.title.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, 565) if modern else text
+        self.title.setText(shown)
+        self.title.setToolTip(text)
+        self.title.setMaximumHeight(115 if modern else 16777215)
+        self.title.setSizePolicy(QSizePolicy.Policy.Ignored if modern else QSizePolicy.Policy.Preferred,
+                                 QSizePolicy.Policy.Preferred)
+        self.spacer.setStretch(self.spacer.count()-1, 1 if modern else 0)
+        self.bottom_space.changeSize(0, 0 if modern else 30)
+        self.meta.setStyleSheet("color:#c3d5ec;" if modern else "")
+
+    def set_actions(self, modern, world, outdated):
+        resume = modern and bool(world) and not outdated
+        self.continue_btn.secondary = not resume
+        self.play_btn.secondary = resume
+        self.continue_btn.setFont(font(13, 650) if resume else font(10.5, 520))
+        self.play_btn.setFont(font(10.5, 520) if resume else font(15, 650))
+        if resume:
+            self.play_btn.setText(t("Меню игры"))
+            self.continue_btn.setText(t("Продолжить мир"))
+        first = self.continue_btn if resume else self.play_btn
+        if self.actions.indexOf(first) != 0:
+            self.actions.removeWidget(first)
+            self.actions.insertWidget(0, first)
+        for button in (self.play_btn, self.continue_btn):
+            button.updateGeometry()
+            button.update()
 
 
 # ---------------------------------------------------------------- page
@@ -796,6 +854,8 @@ class HomePage(QWidget):
         self.empty.create.connect(self.open_creator)
         self.manual.finished.connect(self._manual_finished)
         self.panel.new_btn.clicked.connect(self.open_creator)
+        self.panel.all_btn.clicked.connect(lambda: self.window.open_page("packs"))
+        self.panel.ram_btn.clicked.connect(self._choose_memory)
         self.panel.mods_btn.clicked.connect(self._add_mods)
         self.panel.switch.picked.connect(self.pick_pack)
         self.panel.play_btn.installEventFilter(self)
@@ -887,12 +947,85 @@ class HomePage(QWidget):
         if pack and hasattr(self.window, "open_mod_browser"):
             self.window.open_mod_browser(pack.id)
 
+    def on_shown(self):
+        if self.mode() == "pack" and self.ctx.settings.modern_ui:
+            from netlauncher.ui.pages.settings_page import gb_text
+            lp = self.current_pack()
+            if lp:
+                self.panel.ram_btn.setText(gb_text(self._memory(lp)))
+
+    def apply_design(self):
+        if self.mode() == "pack":
+            self.refresh()
+
+    def refresh_recent(self, packs=None):
+        p = self.panel
+        while p.cards.count():
+            item = p.cards.takeAt(0)
+            if item.widget():
+                item.widget().hide()
+                item.widget().deleteLater()
+        s = self.ctx.settings
+        p.recent.setVisible(s.modern_ui)
+        if not s.modern_ui:
+            return
+        by_id = {lp.id: lp for lp in (packs if packs is not None else localpacks.list_installed(self.ctx.lay))}
+        order = dict.fromkeys([s.selected_pack, *s.recent_packs, *s.favorites, *by_id])
+        ids = [pid for pid in order if pid in by_id][:3]
+        for pid in ids:
+            card = RecentCard(by_id[pid], self.ctx, pid == s.selected_pack)
+            card.clicked.connect(lambda checked=False, pack_id=pid: self.pick_pack(pack_id))
+            p.cards.addWidget(card, 1)
+        if len(ids) < 3:
+            p.cards.addStretch(3 - len(ids))
+
+    def _memory(self, lp):
+        s = self.ctx.settings
+        total = localpacks.total_ram_mb()
+        value = s.pack_ram.get(lp.id, 0)
+        if 2048 <= value <= max(2048, min(16384, total - 1024)):
+            return value
+        return s.max_ram_mb or recommended_ram_mb(total)
+
+    def _choose_memory(self):
+        from PySide6.QtWidgets import QMenu
+        from netlauncher.ui.pages.settings_page import gb_text
+        lp = self.current_pack()
+        if not lp:
+            return
+        menu = QMenu(self.panel.ram_btn)
+        menu.addSection(t("Память этой сборки"))
+        limit = min(16384, localpacks.total_ram_mb() - 1024)
+        values = [0] + [n*1024 for n in (2, 3, 4, 6, 8, 10, 12, 16) if n*1024 <= limit]
+        for value in values:
+            action = menu.addAction(gb_text(value) if value else t("Общая настройка"))
+            action.setData(value)
+            action.setCheckable(True)
+            action.setChecked(value == self.ctx.settings.pack_ram.get(lp.id, 0))
+        btn = self.panel.ram_btn
+        picked = menu.exec(btn.mapToGlobal(btn.rect().bottomLeft()))
+        if picked:
+            if picked.data():
+                self.ctx.settings.pack_ram[lp.id] = picked.data()
+            else:
+                self.ctx.settings.pack_ram.pop(lp.id, None)
+            self.ctx.save()
+            self.refresh()
+        menu.deleteLater()
+
     def _show_pack(self, lp: LocalPack) -> None:
         p = self.panel
         packs = localpacks.list_installed(self.ctx.lay)
         p.switch.set_packs(packs, lp)
         p.mods_btn.setVisible(localpacks.can_add_mods(lp, self.ctx.settings, self.catalog))
-        p.set_title(lp.name)
+        modern = self.ctx.settings.modern_ui
+        self.refresh_recent(packs)
+        from netlauncher.ui.pages.settings_page import gb_text
+        p.ram_btn.setText(gb_text(self._memory(lp)))
+        p.ram_btn.setVisible(modern)
+        p.switch.setMaximumWidth(255 if modern else 16777215)
+        p.switch.setToolTip(lp.name)
+        p.switch.setStyleSheet(p.switch.default_style + (" QPushButton { color:#80bcff; }" if modern else ""))
         p.desc.setText(lp.description)
         p.desc.setVisible(bool(lp.description))
         n = localpacks.mod_count(self.ctx.lay, lp.id)
@@ -919,6 +1052,8 @@ class HomePage(QWidget):
         if outdated:
             p.continue_btn.hide()
             p.server_btn.hide()
+        p.set_title(world if modern and world and not outdated else lp.name, modern)
+        p.set_actions(modern, world, outdated)
         if entry and entry.changelog:
             p.news_title.setText(t('Что нового в {version}', version=entry.version))
             p.news_text.setText(entry.changelog)
@@ -942,7 +1077,9 @@ class HomePage(QWidget):
         if kind == "studio" and hasattr(self.window.scene, "studio"):
             from netlauncher.ui.supporter import active
             styled = active(self.ctx)
-            self.window.scene.studio.set_style(lp.backdrop if styled else "studio", lp.pose if styled else "idle")
+            studio = self.window.scene.studio
+            studio.set_landscape((lp.id, palette(lp)) if self.ctx.settings.modern_ui else None)
+            studio.set_style(lp.backdrop if styled else "studio", lp.pose if styled else "idle")
             self.window.scene.update()
 
     def update_scene(self) -> None:
@@ -1231,6 +1368,8 @@ class HomePage(QWidget):
 
     def _set_playing(self, on: bool) -> None:
         self.panel.bar.setVisible(on)
+        self.panel.recent.setEnabled(not on)
+        self.panel.ram_btn.setEnabled(not on)
         for b in (self.panel.play_btn, self.panel.continue_btn, self.panel.server_btn, self.panel.update_btn):
             b.setEnabled(not on)
 
@@ -1305,7 +1444,7 @@ class HomePage(QWidget):
             self.window.set_offline(acc.offline)
         s = self.ctx.settings
         gd = localpacks.game_dir(self.ctx.lay, lp.id)
-        ram = s.max_ram_mb or recommended_ram_mb(localpacks.total_ram_mb())
+        ram = self._memory(lp)
         spec = LaunchSpec(game, self.ctx.lay.minecraft, gd, acc, ram, s.fullscreen, s.width, s.height, authlib,
                           world=world, server=server, fps=lp.fps)
         try:
@@ -1324,6 +1463,7 @@ class HomePage(QWidget):
             self.proc = None
             self._prepare_failed(e)
             return
+        self._played_at = time.monotonic()
         self.progress = LogProgress()
         self._last_line_at = time.time()
         self._hidden_for_game = False
@@ -1381,6 +1521,17 @@ class HomePage(QWidget):
 
     def _finished(self, code: int) -> None:
         self.timer.stop()
+        if hasattr(self, "_played_at"):
+            pid = self._last_launch[0].id
+            s = self.ctx.settings
+            s.recent_packs = [pid] + [key for key in s.recent_packs if key != pid][:19]
+            elapsed = max(0, int(time.monotonic() - self._played_at))
+            s.play_seconds[pid] = s.play_seconds.get(pid, 0) + elapsed
+            del self._played_at
+            try:
+                self.ctx.save()
+            except OSError:
+                pass  # A statistics write must never block game shutdown.
         self.proc = None
         if self.window is not None and hasattr(self.window, "set_game_running"):
             self.window.set_game_running(False)

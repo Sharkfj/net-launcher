@@ -70,6 +70,7 @@ class AccentButton(_HoverMixin, QPushButton):
     def __init__(self, text: str = "", icon: str | None = None, big: bool = False, parent=None):
         super().__init__(text, parent)
         self.icon_name, self.big = icon, big
+        self.secondary = self.danger = False
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFont(font(15 if big else 10.5, 650))
         self.setMinimumHeight(56 if big else 38)
@@ -83,12 +84,16 @@ class AccentButton(_HoverMixin, QPushButton):
         super().mouseMoveEvent(e)
 
     def sizeHint(self):  # noqa: N802
-        w = self.fontMetrics().horizontalAdvance(self.text()) + (88 if self.big else 40)
+        if self.secondary:
+            return GhostButton.sizeHint(self)
+        w = self.fontMetrics().horizontalAdvance(self.text()) + (64 if self.big else 40)
         if self.icon_name:
             w += 28
         return QSize(max(w, 220 if self.big else 0), 56 if self.big else 38)
 
     def paintEvent(self, e):  # noqa: N802
+        if self.secondary:
+            return GhostButton.paintEvent(self, e)
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)

@@ -17,9 +17,14 @@ class StudioScene:
         self.skin = None  # SkinRenderer, set by the window
         self._bg: QImage | None = None
         self.backdrop = "studio"
+        self.landscape = None
         self.t = 0.0
         self.dust = [[self.rng.random(), self.rng.random(), .008 + self.rng.random() * .014,
                       .6 + self.rng.random() * 1.4, .08 + self.rng.random() * .22] for _ in range(34)]
+
+    def set_landscape(self, key):
+        if key != self.landscape:
+            self.landscape, self._bg = key, None
 
     def set_style(self, backdrop, pose):
         if backdrop != self.backdrop:
@@ -73,6 +78,18 @@ class StudioScene:
             p.end()
             self._bg = img
             return img
+        if self.landscape:
+            from netlauncher.ui.covers import landscape
+            p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, False)
+            p.drawImage(img.rect(), landscape(*self.landscape))
+            shade = QLinearGradient(0, 0, w, 0)
+            shade.setColorAt(0, QColor(5, 10, 23, 218))
+            shade.setColorAt(.46, QColor(5, 10, 23, 169))
+            shade.setColorAt(1, QColor(5, 10, 23, 52))
+            p.fillRect(img.rect(), shade)
+            p.end()
+            self._bg = img
+            return img
         p.save()
         p.scale(sx, sy)
         amber = QRadialGradient(790, 206, 270)
@@ -112,6 +129,8 @@ class StudioScene:
     def skin_rect(self, size: QSize) -> QRectF:
         sx, sy = size.width() / 1180, size.height() / 720
         x, y, w, h = SKIN_RECT
+        if self.landscape:
+            return QRectF((x + 45) * sx, 22 * sy, w * sx * .72, h * sy * .72)
         return QRectF(x * sx, y * sy, w * sx, h * sy)
 
     def render(self, p: QPainter, size: QSize, parallax: QPointF, cam_tab: str) -> None:

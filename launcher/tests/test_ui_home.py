@@ -157,6 +157,9 @@ def test_home_continue_world_newest(make, home):
         os.utime(gd / "saves" / name / "level.dat", (time.time() - age, time.time() - age))
     w, page, ctx = make()
     assert page.panel.continue_btn.isVisibleTo(page.panel)
+    assert page.panel.continue_btn.text() == "Продолжить мир"
+    assert page.panel.title.text() == "Новый мир"
+    w.page("settings").design.setCurrentIndex(1)
     assert page.panel.continue_btn.text() == "Продолжить «Новый мир»"
 
 

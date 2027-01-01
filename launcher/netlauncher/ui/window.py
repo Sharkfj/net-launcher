@@ -6,9 +6,9 @@ from netlauncher.i18n import t
 
 from typing import Callable
 
-from PySide6.QtCore import QProcess, QPoint, QRectF, Qt, QUrl, Signal
+from PySide6.QtCore import QEasingCurve, QVariantAnimation, QProcess, QPoint, QRectF, Qt, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QLinearGradient, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import (QAbstractButton, QApplication, QHBoxLayout, QLabel, QMenu, QMessageBox, QPushButton, QStackedWidget,
+from PySide6.QtWidgets import (QBoxLayout, QAbstractButton, QApplication, QHBoxLayout, QLabel, QMenu, QMessageBox, QPushButton, QStackedWidget,
                                QSystemTrayIcon, QVBoxLayout, QWidget)
 
 from netlauncher.ui import anim, icons
@@ -37,6 +37,8 @@ class NavButton(_HoverMixin, QAbstractButton):
     def __init__(self, name: str, title: str, parent=None):
         super().__init__(parent)
         self.name, self.title = name, title
+        self.horizontal = False
+        self.setMouseTracking(True)
         self.setAccessibleName(title)
         self.setCheckable(True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -44,6 +46,13 @@ class NavButton(_HoverMixin, QAbstractButton):
         self._active = 0.0
         self.badge = ""
         self.toggled.connect(lambda on: anim.tween(self._active, 1.0 if on else 0.0, 180, self._set_active))
+
+    def mouseMoveEvent(self, e):
+        if self.horizontal:
+            rail = self.parentWidget()
+            rail.pointer = self.x() + e.position().x()
+            QWidget.update(rail)
+        super().mouseMoveEvent(e)
 
     def set_badge(self, text: str) -> None:
         self.badge = text
@@ -64,12 +73,16 @@ class NavButton(_HoverMixin, QAbstractButton):
     def paintEvent(self, e):  # noqa: N802
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        if self._hover > 0:
+        if self._hover > 0 and not (self.horizontal and self.parentWidget().fluid()):
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(QColor(255, 255, 255, round(15 * self._hover)))
             p.drawRoundedRect(QRectF(self.rect()), 12, 12)
         color = _mix(_mix(qcolor("muted"), qcolor("text"), self._hover * 0.7), qcolor("text"), self._active)
         icons.paint(p, "play" if self.name == "home" else self.name, QRectF(12, 12, 20, 20), color, 1.7)
+        if self.horizontal and self.width() > 44:
+            p.setFont(font(10, 560))
+            p.setPen(color)
+            p.drawText(self.rect().adjusted(37, 0, -6, 0), Qt.AlignmentFlag.AlignVCenter, self.title)
         if self.badge:
             p.setFont(font(7.5, 700))
             w = max(16, p.fontMetrics().horizontalAdvance(self.badge) + 8)
@@ -111,6 +124,14 @@ class RailTip(QLabel):
 class Rail(QWidget):
     def __init__(self, on_select: Callable[[str], None], parent=None):
         super().__init__(parent)
+        self.horizontal = False
+        self.liquid = True
+        self.pointer = 0.
+        self.hovered_tab = None
+        self.drop = QVariantAnimation(self)
+        self.drop.setDuration(190)
+        self.drop.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self.drop.valueChanged.connect(lambda _: QWidget.update(self))
         self.setFixedWidth(RAIL_W)
         self.on_select = on_select
         lay = QVBoxLayout(self)
@@ -119,6 +140,10 @@ class Rail(QWidget):
         self.icon_slot = QWidget()
         self.icon_slot.setFixedSize(40, 40)
         lay.addWidget(self.icon_slot, 0, Qt.AlignmentFlag.AlignHCenter)
+        self.brand = QLabel(".NET Launcher")
+        self.brand.setFont(font(12, 700))
+        self.brand.hide()
+        lay.addWidget(self.brand)
         lay.addSpacing(14)
         self.indicator = Indicator(self)
         self.indicator.setFixedWidth(3)
@@ -130,6 +155,7 @@ class Rail(QWidget):
             b.clicked.connect(lambda _=False, n=name: self.on_select(n))
             lay.addWidget(b, 0, Qt.AlignmentFlag.AlignHCenter)
             self.buttons[name] = b
+            b.hovered.connect(self._hover_tab)
         lay.addStretch(1)
         self.avatar = Avatar(34)
         lay.addWidget(self.avatar, 0, Qt.AlignmentFlag.AlignHCenter)
@@ -137,7 +163,7 @@ class Rail(QWidget):
         self.version = QLabel(f"v{__version__}")
         self.version.setProperty("role", "faint")
         self.version.setFont(font(7.5, 450))
-        self.version.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+        self.version.setAlignment(Qt.AlignmentFlag.AlignCenter)
         version_row = QHBoxLayout()
         version_row.setSpacing(2)
         version_row.addStretch()
@@ -153,6 +179,70 @@ class Rail(QWidget):
         self.active = ""
         self.tip: RailTip | None = None
 
+    def fluid(self):
+        return self.horizontal and self.liquid and anim.enabled()
+
+    def set_liquid(self, on):
+        self.liquid = on
+        self.drop.stop()
+        self.hovered_tab = None
+        QWidget.update(self)
+
+    def _hover_tab(self, button, on):
+        if not self.fluid():
+            return
+        if not on and button is not self.hovered_tab:
+            return
+        amount = self.drop.currentValue() or 0.
+        self.drop.stop()
+        if on:
+            self.hovered_tab = button
+            self.pointer = button.geometry().center().x()
+        self.drop.setStartValue(0. if on else amount)
+        self.drop.setEndValue(1. if on else 0.)
+        self.drop.start()
+
+    def set_horizontal(self, horizontal):
+        self.horizontal = horizontal
+        self.hide_tip()
+        self.indicator.setVisible(not horizontal)
+        self.setMinimumSize(0, 0)
+        self.setMaximumSize(16777215, 16777215)
+        lay = self.layout()
+        if horizontal:
+            lay.setDirection(QBoxLayout.Direction.LeftToRight)
+            lay.setContentsMargins(0, 0, 0, 0)
+            self.setFixedHeight(52)
+        else:
+            lay.setDirection(QBoxLayout.Direction.TopToBottom)
+            lay.setContentsMargins(12, 18, 12, 14)
+            self.setFixedWidth(RAIL_W)
+        self.fit_tabs()
+        self.updateGeometry()
+
+    def fit_tabs(self):
+        from PySide6.QtGui import QFontMetrics
+        widths = [QFontMetrics(font(10, 560)).horizontalAdvance(b.title) + 52 for b in self.ordered()]
+        available = self.width() - 230
+        self.brand.setVisible(self.horizontal and available > sum(widths) + 145)
+        for b, width in zip(self.ordered(), widths):
+            b.horizontal = self.horizontal
+            b.setFixedWidth(width if self.horizontal and available >= sum(widths) else 44)
+            b.update()
+
+    def paintEvent(self, e):
+        if not self.horizontal or self.active not in self.buttons:
+            return
+        from netlauncher.ui.liquid import paint_tabs
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        hover = self.hovered_tab if self.fluid() else None
+        active = self.buttons[self.active].geometry()
+        paint_tabs(p, active, hover.geometry() if hover else None, self.drop.currentValue() or 0., self.pointer)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(qcolor("accent"))
+        p.drawRoundedRect(QRectF(active.center().x() - 13, active.bottom() - 2, 26, 3), 1.5, 1.5)
+
     def ordered(self) -> list[NavButton]:
         return [self.buttons[name] for name, _ in RAIL]
 
@@ -160,6 +250,9 @@ class Rail(QWidget):
         self.active = name
         for n, b in self.buttons.items():
             b.setChecked(n == name)
+        if self.horizontal:
+            QWidget.update(self)
+            return
         btn = (self.avatar if name == "profile" else self.buttons[name]).geometry()
         if not btn.isValid() or btn.isEmpty():
             return
@@ -193,7 +286,9 @@ class Rail(QWidget):
             return
         self.tip.setText(button.title)
         self.tip.adjustSize()
-        pos = button.mapTo(self.tip.parentWidget(), QPoint(button.width() + 10, (button.height() - self.tip.height()) // 2))
+        anchor = (QPoint(0, button.height() + 6) if self.horizontal else
+                  QPoint(button.width() + 10, (button.height() - self.tip.height()) // 2))
+        pos = button.mapTo(self.tip.parentWidget(), anchor)
         self.tip.move(pos.x() - 6, pos.y())
         self.tip.show()
         self.tip.raise_()
@@ -205,6 +300,8 @@ class Rail(QWidget):
 
     def resizeEvent(self, e):  # noqa: N802
         super().resizeEvent(e)
+        if self.horizontal:
+            self.fit_tabs()
         if self.active:
             self.set_active(self.active, animate=False)
 
@@ -273,7 +370,7 @@ class MainWindow(QWidget):
         right = QVBoxLayout()
         right.setContentsMargins(0, 0, 0, 0)
         right.setSpacing(0)
-        bar = QHBoxLayout()
+        self.bar = bar = QHBoxLayout()
         bar.setContentsMargins(0, 14, 14, 0)
         bar.setSpacing(8)
         bar.addStretch(1)
@@ -308,7 +405,8 @@ class MainWindow(QWidget):
         self.rail.avatar.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.rail.avatar.clicked.connect(self.open_profile)
         for b in self.rail.buttons.values():
-            b.hovered.connect(lambda btn, on: self.rail.show_tip(btn) if on else self.rail.hide_tip())
+            b.hovered.connect(lambda btn, on: self.rail.show_tip(btn) if on and btn.width() == 44
+                              else self.rail.hide_tip())
 
         factory = page_factory or {}
         self._factory = factory
@@ -328,6 +426,7 @@ class MainWindow(QWidget):
         from netlauncher.ui.placement import Placements
         self.placements = Placements(self)
         self.placements.apply(theme.current_positions())
+        self.apply_design_mode(initial=True)
         self._setup_tray()
 
     # ---------- pages ----------
@@ -343,9 +442,33 @@ class MainWindow(QWidget):
     def current_page(self) -> str:
         return self._current
 
+    def apply_design_mode(self, initial=False):
+        modern = self.ctx.settings.modern_ui
+        self.rail.set_liquid(self.ctx.settings.liquid_effect)
+        if self.rail.horizontal != modern:
+            self.rail.set_horizontal(modern)
+            if modern:
+                self.layout().removeWidget(self.rail)
+                self.bar.insertWidget(0, self.rail, 1)
+                self.bar.setStretch(1, 0)
+                self.bar.setContentsMargins(0, 7, 14, 8)
+            else:
+                self.bar.removeWidget(self.rail)
+                self.bar.setStretch(0, 1)
+                self.layout().insertWidget(0, self.rail)
+                self.bar.setContentsMargins(0, 14, 14, 0)
+            self.rail.show()
+        self.apply_page_inset()
+        if not initial:
+            for name in ("home", "packs"):
+                page = self.page(name)
+                if hasattr(page, "apply_design"):
+                    page.apply_design()
+        self.rail.set_active(self.rail.active, animate=False)
+
     def apply_page_inset(self):
         from netlauncher.ui.theme import page_inset
-        self.content.setContentsMargins(page_inset(), 0, 0, 24)
+        self.content.setContentsMargins(26 if self.ctx.settings.modern_ui else page_inset(), 0, 0, 24)
 
     def is_animating(self) -> bool:
         return self._animating > 0
@@ -537,7 +660,8 @@ class MainWindow(QWidget):
             if anim.enabled():
                 self._animating += 1
                 anim.fade_slide_in(self.content, dx=0, dy=14, ms=420, on_done=self._anim_done)
-                anim.fade_slide_in(self.rail, dx=-10, ms=420)
+                if not self.rail.horizontal:
+                    anim.fade_slide_in(self.rail, dx=-10, ms=420)
 
     def resizeEvent(self, e):  # noqa: N802
         super().resizeEvent(e)

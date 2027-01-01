@@ -13,7 +13,7 @@ from netlauncher.settings import recommended_ram_mb
 from netlauncher.ui import anim
 from netlauncher.ui.pages import common
 from netlauncher.ui.pages.common import hbox, label, vbox
-from netlauncher.ui.widgets import GhostButton, GlassCard, Toggle
+from netlauncher.ui.widgets import CompactCombo, GhostButton, GlassCard, Toggle
 
 
 def _section(title: str) -> tuple[GlassCard, object]:
@@ -64,6 +64,26 @@ class SettingsPage(QWidget):
         sa.setWidget(inner)
         sa.setFrameShape(QScrollArea.Shape.NoFrame)
         outer.addWidget(sa, 1)
+
+        appearance, options = _section(t("Оформление"))
+        self.design = CompactCombo()
+        self.design.setAccessibleName(t("Интерфейс"))
+        self.design.addItem(t("Новый · 0.4"), True)
+        self.design.addItem(t("Классический · 0.3"), False)
+        self.design.setMinimumWidth(212)
+        self.design.setCurrentIndex(0 if s.modern_ui else 1)
+        options.addWidget(_line(t("Интерфейс"), self.design,
+                                t("Меняется сразу. Сборки, миры и аккаунты остаются на месте.")))
+        self.liquid = Toggle()
+        self.liquid.setAccessibleName(t("Жидкая подсветка"))
+        self.liquid.setChecked(s.liquid_effect)
+        self.liquid._set_knob(float(s.liquid_effect))
+        self.liquid.setEnabled(s.modern_ui and s.animations)
+        options.addWidget(_line(t("Жидкая подсветка"), self.liquid,
+                                t("Подсветка соседних вкладок сливается при наведении. Нужны новый интерфейс и анимации.")))
+        self.design.currentIndexChanged.connect(self._set_design)
+        self.liquid.toggled.connect(self._set_liquid)
+        lay.addWidget(appearance)
 
         # --- game
         game, g = _section(t('Игра'))
@@ -236,9 +256,26 @@ class SettingsPage(QWidget):
         if self.ctx.discord:
             self.ctx.discord.configure()
 
+    def _set_design(self):
+        s = self.ctx.settings
+        s.modern_ui = self.design.currentData()
+        self.liquid.setEnabled(s.modern_ui and s.animations)
+        self.ctx.save()
+        if self.window:
+            self.window.apply_design_mode()
+
+    def _set_liquid(self, on):
+        self.ctx.settings.liquid_effect = on
+        self.ctx.save()
+        if self.window:
+            self.window.rail.set_liquid(on)
+
     def _animations(self, on: bool) -> None:
+        self.liquid.setEnabled(self.ctx.settings.modern_ui and on)
         self.ctx.settings.animations = on
         anim.set_enabled(on)
+        if self.window:
+            self.window.rail.set_liquid(self.ctx.settings.liquid_effect)
         self.ctx.save()
 
     def set_language(self, lang: str):

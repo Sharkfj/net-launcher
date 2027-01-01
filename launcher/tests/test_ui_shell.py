@@ -226,6 +226,8 @@ def test_toggle_knob_stretches_mid_travel(qapp):
 
 
 def test_rail_indicator_flows_between_tabs(win):
+    win.ctx.settings.modern_ui = False
+    win.apply_design_mode()
     win.open_page("settings")
     pump(500)
     win.open_page("home")

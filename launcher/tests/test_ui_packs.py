@@ -276,3 +276,47 @@ def test_import_with_installed_packs(win, tmp_path, monkeypatch):
     assert (ctx.lay.instances / "mine-2/mods/item.jar").read_bytes() == b"abc"
     assert not (ctx.lay.instances / "mine-2/saves").exists()
     assert localpacks.get(ctx.lay, "mine").name == "Выживание"
+
+
+def test_design_switch_and_persistence(win):
+    from netlauncher.settings import load_settings
+    w, ctx = win
+    settings = w.page("settings")
+    for idx in (1, 0, 1, 0):
+        w.open_page("settings")
+        settings.design.setCurrentIndex(idx)
+        pump(30)
+        assert w.rail.horizontal == (idx == 0)
+        assert load_settings(ctx.lay.settings_file).modern_ui == (idx == 0)
+        assert ctx.settings.selected_pack == "mine"
+        assert w.page("packs").rows[0].tile == (idx == 0)
+        assert w.page("home").panel.recent.isHidden() == bool(idx)
+    settings.liquid.click()
+    assert not load_settings(ctx.lay.settings_file).liquid_effect
+
+
+def test_filter_and_favorites(win):
+    from netlauncher.settings import load_settings
+    w, ctx = win
+    w.open_page("packs")
+    page = w.page("packs")
+    page.search.setText("ВЫЖ")
+    assert [r.pack_id for r in page.rows if not r.isHidden()] == ["mine"]
+    page.rows[1].favorite.click()
+    page.search.clear()
+    page.only_favorites.click()
+    assert [r.pack_id for r in page.rows if not r.isHidden()] == ["mine"]
+    assert load_settings(ctx.lay.settings_file).favorites == ["mine"]
+    page.loader.setCurrentIndex(page.loader.findData("neoforge"))
+    assert not page.no_results.isHidden()
+    page.view_btn.click()
+    assert not page.rows[0].tile
+    assert load_settings(ctx.lay.settings_file).compact_library
+
+
+def test_liquid_bridge():
+    from PySide6.QtCore import QRectF, QPointF
+    from netlauncher.ui.liquid import joined_shape
+    a = QRectF(0, 0, 100, 40)
+    assert joined_shape(a, QRectF(106, 0, 100, 40)).contains(QPointF(103, 20))
+    assert not joined_shape(a, QRectF(160, 0, 100, 40)).contains(QPointF(130, 20))

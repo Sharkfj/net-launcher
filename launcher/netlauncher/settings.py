@@ -15,6 +15,13 @@ class Settings:
     width: int = 1600
     height: int = 900
     animations: bool = True
+    modern_ui: bool = True
+    liquid_effect: bool = True
+    compact_library: bool = False
+    favorites: list[str] = field(default_factory=list)
+    recent_packs: list[str] = field(default_factory=list)
+    play_seconds: dict[str, int] = field(default_factory=dict)
+    pack_ram: dict[str, int] = field(default_factory=dict)
     discord_presence: bool = True
     discord_app_id: str = ""
     author_mode: bool = False
@@ -47,6 +54,12 @@ def load_settings(path: Path) -> Settings:
     for name in known:
         if name in raw and isinstance(raw[name], type(getattr(defaults, name))):
             kwargs[name] = raw[name]
+    for name in ("favorites", "recent_packs"):
+        if name in kwargs:
+            kwargs[name] = list(dict.fromkeys(x for x in kwargs[name] if isinstance(x, str) and x))
+    for name in ("play_seconds", "pack_ram"):
+        if name in kwargs:
+            kwargs[name] = {k: v for k, v in kwargs[name].items() if type(v) is int and v >= 0}
     return Settings(**kwargs)
 
 

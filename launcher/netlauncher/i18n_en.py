@@ -363,6 +363,29 @@ EN = {
     "Выбери язык. Поменять его можно в настройках.": "Pick a language. You can change it later in Settings.",
     "Дальше": "Continue",
     "Язык": "Language",
+    # Launcher 0.4
+    "Выбрана": "Selected",
+    "Списком": "List view",
+    "Плиткой": "Grid view",
+    "Классический · 0.3": "Classic · 0.3",
+    "Новый · 0.4": "Modern · 0.4",
+    "Интерфейс": "Interface",
+    "Общая настройка": "Use global setting",
+    "Продолжить мир": "Resume world",
+    "Меню игры": "Game menu",
+    "Память этой сборки": "Memory for this pack",
+    "Жидкая подсветка": "Liquid highlights",
+    "Меняется сразу. Сборки, миры и аккаунты остаются на месте.":
+        "Switch instantly. Your packs, worlds and accounts stay in place.",
+    "Подсветка соседних вкладок сливается при наведении. Нужны новый интерфейс и анимации.":
+        "Highlights on adjacent tabs merge as you hover. Requires Modern and animations.",
+    "Сборки не найдены. Измени запрос или фильтр.": "No matching packs. Try another search or filter.",
+    "Поиск сборок": "Search packs",
+    "Поиск по названию, версии или загрузчику": "Search by name, version or loader",
+    "Все загрузчики": "All loaders",
+    "Избранное": "Favorites",
+    " · {n} мин": " · {n} min",
+    "Быстрый доступ": "Quick access",
     # empty home, install, import
     "Сборок пока нет": "No packs yet",
     "Сюда можно перенести сборки из Prism Launcher и PineconeMC.":
